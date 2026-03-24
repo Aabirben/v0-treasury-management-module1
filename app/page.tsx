@@ -1832,6 +1832,1373 @@ export default function TreasuryApp() {
           </div>
         )
       
+      // ============== SUIVI DES COMPTES ==============
+      case 'comptes':
+        const comptesViewMode = 'table' as 'table' | 'chart'
+        const selectedCompteFilter = analysisScope.selectedAccount
+        const filteredMouvements = mouvements.filter(m => 
+          selectedCompteFilter === 'ALL' || m.account_number === selectedCompteFilter
+        )
+        
+        // Calculate running balance
+        let runningBalance = selectedCompteFilter !== 'ALL' 
+          ? (userComptes.find(c => c.account_number === selectedCompteFilter)?.solde || 0)
+          : userComptes.reduce((sum, c) => sum + c.solde, 0)
+        
+        const mouvementsWithBalance = filteredMouvements.map(m => {
+          const impact = m.sens === 'CREDIT' ? m.montant : -m.montant
+          runningBalance += impact
+          return { ...m, solde_progressif: runningBalance - impact }
+        }).reverse()
+        
+        return (
+          <div>
+            {/* Filter Zone */}
+            <div style={{
+              background: '#F8FAFC',
+              border: '1px solid #DDE3EF',
+              borderRadius: 8,
+              padding: '12px 16px',
+              marginBottom: 16
+            }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Compte *</label>
+                  <select
+                    value={analysisScope.selectedAccount}
+                    onChange={e => setAnalysisScope(p => ({ ...p, selectedAccount: e.target.value }))}
+                    style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, minWidth: 280 }}
+                  >
+                    <option value="ALL">Tous les comptes</option>
+                    {userComptes.map(c => (
+                      <option key={c.id} value={c.account_number}>{c.account_number} | {c.banque} | {c.devise}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Date début</label>
+                  <input type="date" style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Date fin</label>
+                  <input type="date" style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Type</label>
+                  <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option value="ALL">Tous</option>
+                    <option value="DEBIT">Débit</option>
+                    <option value="CREDIT">Crédit</option>
+                  </select>
+                </div>
+                <button style={{
+                  height: 34,
+                  padding: '0 16px',
+                  background: '#1B2E5E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}>
+                  <Search size={14} />
+                  Rechercher
+                </button>
+                <button style={{
+                  height: 34,
+                  padding: '0 16px',
+                  background: 'none',
+                  color: '#3B6FD4',
+                  border: 'none',
+                  fontSize: 13,
+                  cursor: 'pointer'
+                }}>
+                  Réinitialiser
+                </button>
+              </div>
+            </div>
+            
+            {/* Results bar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <span style={{ fontSize: 13, color: '#64748B' }}>{filteredMouvements.length} opération(s)</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  onClick={() => handleExport('mouvements', 'mouvements_compte.csv', 
+                    'Date;Libellé;Référence;Débit;Crédit;Solde\n' + 
+                    filteredMouvements.map(m => 
+                      `${m.date_operation};${m.libelle};${m.reference};${m.sens === 'DEBIT' ? m.montant : ''};${m.sens === 'CREDIT' ? m.montant : ''};`
+                    ).join('\n')
+                  )}
+                  style={{
+                    height: 34,
+                    padding: '0 12px',
+                    background: '#FFFFFF',
+                    color: '#1B2E5E',
+                    border: '1px solid #1B2E5E',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6
+                  }}
+                >
+                  <Download size={14} />
+                  Excel
+                </button>
+              </div>
+            </div>
+            
+            {/* Table */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)',
+              overflow: 'hidden',
+              marginBottom: 24
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#F1F5F9', height: 40 }}>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Date opération</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Date valeur</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Libellé</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Référence</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Contrepartie</th>
+                    <th style={{ padding: '0 12px', textAlign: 'right', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Débit</th>
+                    <th style={{ padding: '0 12px', textAlign: 'right', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Crédit</th>
+                    <th style={{ padding: '0 12px', textAlign: 'right', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Solde</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mouvementsWithBalance.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ padding: 40, textAlign: 'center' }}>
+                        <Calendar size={48} color="#94A3B8" style={{ marginBottom: 16 }} />
+                        <div style={{ color: '#64748B', fontSize: 14 }}>Aucune transaction sur cette période</div>
+                      </td>
+                    </tr>
+                  ) : (
+                    mouvementsWithBalance.map(m => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #DDE3EF', height: 44 }}>
+                        <td style={{ padding: '0 12px', fontSize: 13 }}>{new Date(m.date_operation).toLocaleDateString('fr-FR')}</td>
+                        <td style={{ padding: '0 12px', fontSize: 13 }}>{new Date(m.date_valeur).toLocaleDateString('fr-FR')}</td>
+                        <td style={{ padding: '0 12px', fontSize: 13 }}>{m.libelle}</td>
+                        <td style={{ padding: '0 12px', fontSize: 12, color: '#64748B' }}>{m.reference}</td>
+                        <td style={{ padding: '0 12px', fontSize: 13 }}>{m.contrepartie}</td>
+                        <td style={{ padding: '0 12px', fontSize: 13, textAlign: 'right', color: '#DC2626', fontWeight: 500 }}>
+                          {m.sens === 'DEBIT' ? m.montant.toLocaleString('fr-FR') : ''}
+                        </td>
+                        <td style={{ padding: '0 12px', fontSize: 13, textAlign: 'right', color: '#16A34A', fontWeight: 500 }}>
+                          {m.sens === 'CREDIT' ? m.montant.toLocaleString('fr-FR') : ''}
+                        </td>
+                        <td style={{ padding: '0 12px', fontSize: 13, textAlign: 'right', fontWeight: 600 }}>
+                          {m.solde_progressif.toLocaleString('fr-FR')} MAD
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            
+            {/* Balance evolution chart */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B' }}>
+                  Évolution du solde {selectedCompteFilter !== 'ALL' ? `— ${selectedCompteFilter.slice(-8)}` : ''}
+                </div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  Progression du solde sur la période sélectionnée
+                </div>
+              </div>
+              <ResponsiveContainer width="100%" height={250}>
+                <LineChart data={TIME_SERIES.slice(0, 30)}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis 
+                    dataKey="date" 
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickFormatter={v => new Date(v).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickFormatter={v => `${(v/1000000).toFixed(1)}M`}
+                    label={{ value: 'Solde (MAD)', angle: -90, position: 'insideLeft', style: { fontSize: 11, fill: '#64748B' } }}
+                  />
+                  <Tooltip 
+                    formatter={(value: number) => [value.toLocaleString('fr-FR') + ' MAD', 'Solde']}
+                    labelFormatter={(label) => new Date(label).toLocaleDateString('fr-FR')}
+                    contentStyle={{ borderRadius: 8, border: '1px solid #DDE3EF' }}
+                  />
+                  <Legend />
+                  <Line type="monotone" dataKey="solde" name="Solde" stroke="#1B2E5E" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )
+      
+      // ============== RAPPROCHEMENT BANCAIRE ==============
+      case 'rapprochement':
+        if (!isModuleActive('rapprochement')) {
+          return (
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 60,
+              textAlign: 'center',
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <Lock size={48} color="#94A3B8" style={{ marginBottom: 16 }} />
+              <div style={{ fontSize: 16, color: '#1B2E5E', fontWeight: 600, marginBottom: 8 }}>Module non activé</div>
+              <div style={{ fontSize: 13, color: '#64748B', marginBottom: 16 }}>Le module Rapprochement n&apos;est pas activé pour votre entreprise.</div>
+              <button onClick={() => navigate('dashboard', ['Trésorerie', 'Tableau de bord'])} style={{ padding: '8px 16px', background: 'none', border: 'none', color: '#3B6FD4', fontSize: 13, cursor: 'pointer' }}>
+                Retour au tableau de bord
+              </button>
+            </div>
+          )
+        }
+        
+        const rapprochementMouvements = mouvements.filter(m => analysisScope.selectedAccount === 'ALL' || m.account_number === analysisScope.selectedAccount)
+        const rapproches = rapprochementMouvements.filter(m => m.statut_rapprochement === 'RAPPROCHE').length
+        const nonRapproches = rapprochementMouvements.filter(m => m.statut_rapprochement === 'NON_RAPPROCHE').length
+        const anomalies = rapprochementMouvements.filter(m => m.statut_rapprochement === 'ANOMALIE').length
+        const tauxRapprochement = rapprochementMouvements.length > 0 ? Math.round((rapproches / rapprochementMouvements.length) * 100) : 0
+        
+        return (
+          <div>
+            {/* Info box */}
+            <div style={{
+              background: '#EEF3FC',
+              border: '1px solid #3B6FD4',
+              borderRadius: 8,
+              padding: 12,
+              marginBottom: 20,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12
+            }}>
+              <Info size={20} color="#3B6FD4" />
+              <span style={{ fontSize: 13, color: '#1B2E5E' }}>
+                Adria reçoit les relevés ERP via le protocole EBICS (format MT940/CAMT053) et les rapproche avec les mouvements réels du CBS.
+              </span>
+            </div>
+            
+            {/* Filter Zone */}
+            <div style={{
+              background: '#F8FAFC',
+              border: '1px solid #DDE3EF',
+              borderRadius: 8,
+              padding: '12px 16px',
+              marginBottom: 16
+            }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Compte *</label>
+                  <select
+                    value={analysisScope.selectedAccount}
+                    onChange={e => setAnalysisScope(p => ({ ...p, selectedAccount: e.target.value }))}
+                    style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, minWidth: 280 }}
+                  >
+                    <option value="ALL">Tous les comptes</option>
+                    {userComptes.map(c => (
+                      <option key={c.id} value={c.account_number}>{c.account_number} | {c.banque} | {c.devise}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Statut</label>
+                  <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option value="ALL">Tous</option>
+                    <option value="RAPPROCHE">Rapproché</option>
+                    <option value="NON_RAPPROCHE">Non rapproché</option>
+                    <option value="ANOMALIE">Anomalie</option>
+                  </select>
+                </div>
+                <button style={{
+                  height: 34,
+                  padding: '0 16px',
+                  background: '#1B2E5E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}>
+                  <Search size={14} />
+                  Rechercher
+                </button>
+              </div>
+            </div>
+            
+            {/* Stats */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 20 }}>
+              <div style={{ background: '#DCFCE7', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#16A34A' }}>{rapproches}</div>
+                <div style={{ fontSize: 11, color: '#15803D' }}>Rapprochés</div>
+              </div>
+              <div style={{ background: '#FEF3C7', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#D97706' }}>{nonRapproches}</div>
+                <div style={{ fontSize: 11, color: '#B45309' }}>Non rapprochés</div>
+              </div>
+              <div style={{ background: '#FEE2E2', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#DC2626' }}>{anomalies}</div>
+                <div style={{ fontSize: 11, color: '#B91C1C' }}>Anomalies</div>
+              </div>
+              <div style={{ background: '#F1F5F9', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#64748B' }}>0</div>
+                <div style={{ fontSize: 11, color: '#475569' }}>En attente</div>
+              </div>
+              <div style={{ background: '#EEF3FC', borderRadius: 8, padding: 12, textAlign: 'center' }}>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#3B6FD4' }}>{tauxRapprochement}%</div>
+                <div style={{ fontSize: 11, color: '#1E40AF' }}>Taux rapprochement</div>
+              </div>
+            </div>
+            
+            {/* Two columns */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
+              {/* Left - ERP Operations */}
+              <div style={{
+                background: '#FFFFFF',
+                borderRadius: 10,
+                padding: 16,
+                boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+              }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 12 }}>
+                  Opérations e-banking / ERP
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {filteredFlux.slice(0, 5).map(f => (
+                    <div key={f.id} style={{
+                      padding: 12,
+                      border: '1px solid #DDE3EF',
+                      borderRadius: 8,
+                      cursor: 'pointer'
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={{ fontSize: 13, fontWeight: 500 }}>{f.reference}</span>
+                        <StatusBadge type="source" value={f.source} />
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748B' }}>{f.contrepartie}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{f.montant.toLocaleString('fr-FR')} {f.devise}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Right - CBS Movements */}
+              <div style={{
+                background: '#FFFFFF',
+                borderRadius: 10,
+                padding: 16,
+                boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+              }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 12 }}>
+                  Mouvements CBS (Relevé officiel)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {rapprochementMouvements.slice(0, 5).map(m => (
+                    <div key={m.id} style={{
+                      padding: 12,
+                      border: `2px solid ${m.statut_rapprochement === 'RAPPROCHE' ? '#16A34A' : m.statut_rapprochement === 'ANOMALIE' ? '#DC2626' : '#DDE3EF'}`,
+                      borderRadius: 8,
+                      cursor: 'pointer'
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={{ fontSize: 13, fontWeight: 500 }}>{m.libelle}</span>
+                        <span style={{
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                          fontSize: 10,
+                          fontWeight: 600,
+                          background: m.statut_rapprochement === 'RAPPROCHE' ? '#DCFCE7' : m.statut_rapprochement === 'ANOMALIE' ? '#FEE2E2' : '#FEF3C7',
+                          color: m.statut_rapprochement === 'RAPPROCHE' ? '#16A34A' : m.statut_rapprochement === 'ANOMALIE' ? '#DC2626' : '#D97706'
+                        }}>
+                          {m.statut_rapprochement}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748B' }}>{m.contrepartie}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4, color: m.sens === 'DEBIT' ? '#DC2626' : '#16A34A' }}>
+                        {m.sens === 'DEBIT' ? '-' : '+'}{m.montant.toLocaleString('fr-FR')} MAD
+                      </div>
+                      {m.anomalie && (
+                        <div style={{ fontSize: 11, color: '#DC2626', marginTop: 4, background: '#FEE2E2', padding: '4px 8px', borderRadius: 4 }}>
+                          {m.anomalie}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            
+            {/* Anomalies section */}
+            {anomalies > 0 && (
+              <div style={{
+                background: '#FFFFFF',
+                borderRadius: 10,
+                padding: 20,
+                boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+              }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#DC2626', marginBottom: 12 }}>
+                  Anomalies détectées
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: '#FEE2E2' }}>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#B91C1C' }}>Référence</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#B91C1C' }}>Type anomalie</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#B91C1C' }}>Montant ERP</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#B91C1C' }}>Montant CBS</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#B91C1C' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rapprochementMouvements.filter(m => m.statut_rapprochement === 'ANOMALIE').map(m => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #FEE2E2' }}>
+                        <td style={{ padding: '10px 12px', fontSize: 13 }}>{m.reference}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 12, color: '#DC2626' }}>{m.anomalie}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>—</td>
+                        <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>{m.montant.toLocaleString('fr-FR')} MAD</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                          <button style={{ background: 'none', border: 'none', color: '#3B6FD4', cursor: 'pointer', fontSize: 12 }}>Justifier</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )
+      
+      // ============== MULTI-DEVISES ==============
+      case 'multidevises':
+        if (!isModuleActive('multidevises')) {
+          return (
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 60,
+              textAlign: 'center',
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <Lock size={48} color="#94A3B8" style={{ marginBottom: 16 }} />
+              <div style={{ fontSize: 16, color: '#1B2E5E', fontWeight: 600, marginBottom: 8 }}>Module non activé</div>
+              <div style={{ fontSize: 13, color: '#64748B', marginBottom: 16 }}>Le module Multi-devises n&apos;est pas activé pour votre entreprise.</div>
+              <button onClick={() => navigate('dashboard', ['Trésorerie', 'Tableau de bord'])} style={{ padding: '8px 16px', background: 'none', border: 'none', color: '#3B6FD4', fontSize: 13, cursor: 'pointer' }}>
+                Retour au tableau de bord
+              </button>
+            </div>
+          )
+        }
+        
+        // Calculate MAD equivalent for each account
+        const comptesMAD = userComptes.map(c => {
+          const taux = c.devise === 'MAD' ? 1 : (MOCK_TAUX.find(t => t.devise === c.devise)?.taux_achat || 1)
+          return { ...c, solde_mad: c.solde * taux }
+        })
+        
+        return (
+          <div>
+            {/* FX Rate Cards */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
+              {MOCK_TAUX.map(t => (
+                <div key={t.devise} style={{
+                  background: '#FFFFFF',
+                  borderRadius: 10,
+                  padding: 16,
+                  boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 16, fontWeight: 700, color: '#1B2E5E' }}>{t.devise}/MAD</span>
+                    <span style={{ 
+                      fontSize: 12, 
+                      fontWeight: 600, 
+                      color: t.variation_24h >= 0 ? '#16A34A' : '#DC2626',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 2
+                    }}>
+                      {t.variation_24h >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                      {t.variation_24h >= 0 ? '+' : ''}{t.variation_24h.toFixed(2)}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: '#1E293B', marginBottom: 8 }}>
+                    {t.taux_achat.toFixed(2)}
+                  </div>
+                  <div style={{ display: 'flex', gap: 16, fontSize: 12, color: '#64748B' }}>
+                    <span>Achat: {t.taux_achat.toFixed(2)}</span>
+                    <span>Vente: {t.taux_vente.toFixed(2)}</span>
+                  </div>
+                  <ResponsiveContainer width="100%" height={40}>
+                    <LineChart data={t.historique_7j.map((v, i) => ({ day: i, value: v }))}>
+                      <Line type="monotone" dataKey="value" stroke={t.variation_24h >= 0 ? '#16A34A' : '#DC2626'} strokeWidth={2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ))}
+            </div>
+            
+            {/* Exposure Chart */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              marginBottom: 24,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B' }}>
+                  Exposition du portefeuille par compte (équivalent MAD)
+                </div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  Chaque barre représente le solde converti en MAD au taux achat
+                </div>
+              </div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={comptesMAD} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={v => `${(v/1000000).toFixed(1)}M`} />
+                  <YAxis dataKey="type" type="category" tick={{ fontSize: 10, fill: '#64748B' }} width={120} />
+                  <Tooltip formatter={(value: number) => [value.toLocaleString('fr-FR') + ' MAD', 'Équivalent MAD']} />
+                  <Legend />
+                  <Bar dataKey="solde_mad" name="Équivalent MAD" fill="#3B6FD4" />
+                  <ReferenceLine x={300000} stroke="#DC2626" strokeDasharray="3 3" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            
+            {/* Payment Simulator */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B', marginBottom: 16 }}>
+                Simulateur de paiement
+              </div>
+              <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', marginBottom: 20 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Type</label>
+                  <div style={{ display: 'flex', gap: 16 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+                      <input type="radio" name="paymentType" defaultChecked />
+                      Paiement (décaissement)
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
+                      <input type="radio" name="paymentType" />
+                      Encaissement
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Montant</label>
+                  <input type="number" defaultValue={10000} style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, width: 120 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Devise</label>
+                  <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option>EUR</option>
+                    <option>USD</option>
+                    <option>GBP</option>
+                  </select>
+                </div>
+                <button style={{
+                  height: 34,
+                  padding: '0 16px',
+                  background: '#1B2E5E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  cursor: 'pointer'
+                }}>
+                  Analyser
+                </button>
+              </div>
+              
+              {/* Simulation results */}
+              <div style={{ background: '#F8FAFC', borderRadius: 8, padding: 16 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Compte</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Devise</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Solde actuel</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Conversion</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#64748B' }}>Recommandation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {userComptes.filter(c => c.devise !== 'MAD').map((c, i) => (
+                      <tr key={c.id} style={{ background: i === 0 ? '#DCFCE7' : 'transparent' }}>
+                        <td style={{ padding: '10px 12px', fontSize: 13 }}>{c.account_number.slice(-8)}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 13 }}>{c.devise}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>{c.solde.toLocaleString('fr-FR')}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>Direct</td>
+                        <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                          {i === 0 && <span style={{ color: '#16A34A', fontWeight: 600 }}>Recommandé</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )
+      
+      // ============== INTERFACE ERP/EBICS ==============
+      case 'erp':
+        return (
+          <div>
+            {/* Architecture diagram */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              marginBottom: 24,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#1E293B', marginBottom: 4 }}>
+                Architecture de communication EBICS
+              </div>
+              <div style={{ fontSize: 12, color: '#64748B', marginBottom: 20 }}>
+                Flux de données sécurisé entre votre ERP et le Core Banking System
+              </div>
+              
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '20px 0' }}>
+                {[
+                  { name: 'ERP', sub: 'Sage X3 / SAP', status: 'ok' },
+                  { name: 'EBICS Gateway', sub: 'Sécurisé', status: 'ok' },
+                  { name: 'Adria Middleware', sub: 'Trésorerie', status: 'ok' },
+                  { name: 'CBS Banque', sub: 'CoreBank', status: 'ok' }
+                ].map((box, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{
+                      background: '#F8FAFC',
+                      border: '2px solid #DDE3EF',
+                      borderRadius: 8,
+                      padding: 16,
+                      textAlign: 'center',
+                      minWidth: 120
+                    }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1B2E5E' }}>{box.name}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{box.sub}</div>
+                      <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                        <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#16A34A' }} />
+                        <span style={{ fontSize: 10, color: '#16A34A' }}>Opérationnel</span>
+                      </div>
+                    </div>
+                    {i < 3 && (
+                      <div style={{ color: '#3B6FD4' }}>
+                        <ArrowUpRight size={24} style={{ transform: 'rotate(45deg)' }} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ background: '#EEF3FC', padding: '8px 12px', borderRadius: 6, fontSize: 11, color: '#1B2E5E' }}>
+                  <Lock size={12} style={{ display: 'inline', marginRight: 4 }} />
+                  EBICS H004/H005 — Protocole bancaire sécurisé
+                </div>
+                <div style={{ background: '#EEF3FC', padding: '8px 12px', borderRadius: 6, fontSize: 11, color: '#1B2E5E' }}>
+                  <FileText size={12} style={{ display: 'inline', marginRight: 4 }} />
+                  MT940/CAMT053 — Standards ISO relevés bancaires
+                </div>
+                <div style={{ background: '#EEF3FC', padding: '8px 12px', borderRadius: 6, fontSize: 11, color: '#1B2E5E' }}>
+                  <RefreshCw size={12} style={{ display: 'inline', marginRight: 4 }} />
+                  Adria Middleware — Transformation et validation
+                </div>
+              </div>
+            </div>
+            
+            {/* Connection status */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
+              <div style={{
+                background: '#FFFFFF',
+                borderRadius: 10,
+                padding: 20,
+                boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+              }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Configuration</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Host CBS</span>
+                    <span style={{ fontSize: 13, color: '#1E293B' }}>cbs.creditagricole.ma</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Port</span>
+                    <span style={{ fontSize: 13, color: '#1E293B' }}>443</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Protocole</span>
+                    <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#1B2E5E', color: '#FFFFFF' }}>EBICS H004</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Format</span>
+                    <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#F1F5F9', color: '#64748B' }}>MT940</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Certificat client</span>
+                    <span style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#DCFCE7', color: '#16A34A' }}>Valide (15/01/2026)</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div style={{
+                background: '#FFFFFF',
+                borderRadius: 10,
+                padding: 20,
+                boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+              }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Santé temps réel</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Statut</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#16A34A' }} />
+                      <span style={{ fontSize: 13, color: '#16A34A', fontWeight: 500 }}>Connecté</span>
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Dernière synchro</span>
+                    <span style={{ fontSize: 13, color: '#1E293B' }}>Aujourd&apos;hui à 08:14</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Uptime 30j</span>
+                    <span style={{ fontSize: 13, color: '#1E293B' }}>99.8%</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 12, color: '#64748B' }}>Temps réponse</span>
+                    <span style={{ fontSize: 13, color: '#1E293B' }}>342ms</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+                  <button
+                    onClick={() => addToast('Connexion EBICS active — Ping: 32ms — Certificat valide')}
+                    style={{
+                      flex: 1,
+                      height: 34,
+                      background: '#1B2E5E',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Tester la connexion
+                  </button>
+                  <button
+                    onClick={() => addToast('24 enregistrements importés')}
+                    style={{
+                      flex: 1,
+                      height: 34,
+                      background: '#FFFFFF',
+                      color: '#1B2E5E',
+                      border: '1px solid #1B2E5E',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Resynchroniser
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            {/* Import zone */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              marginBottom: 24,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Import manuel</div>
+              <div style={{
+                border: '2px dashed #DDE3EF',
+                borderRadius: 8,
+                padding: 32,
+                textAlign: 'center',
+                background: '#FAFBFF'
+              }}>
+                <Upload size={32} color="#94A3B8" style={{ marginBottom: 12 }} />
+                <div style={{ fontSize: 13, color: '#64748B', marginBottom: 8 }}>
+                  Glissez votre fichier MT940 ou CAMT053 ici
+                </div>
+                <button style={{
+                  padding: '8px 16px',
+                  background: '#FFFFFF',
+                  color: '#1B2E5E',
+                  border: '1px solid #1B2E5E',
+                  borderRadius: 6,
+                  fontSize: 12,
+                  cursor: 'pointer'
+                }}>
+                  Parcourir les fichiers
+                </button>
+              </div>
+            </div>
+            
+            {/* Sync history */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Historique des synchronisations</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#F1F5F9' }}>
+                    <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Date</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Heure</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Source CBS</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Format</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Enregistrements</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Durée (ms)</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Statut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cbsSyncs.map(s => (
+                    <tr key={s.id} style={{ borderBottom: '1px solid #DDE3EF' }}>
+                      <td style={{ padding: '10px 12px', fontSize: 13 }}>{s.date}</td>
+                      <td style={{ padding: '10px 12px', fontSize: 13 }}>{s.heure}</td>
+                      <td style={{ padding: '10px 12px', fontSize: 13 }}>{s.source}</td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: '#F1F5F9', color: '#64748B' }}>
+                          {s.format}
+                        </span>
+                      </td>
+                      <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>{s.nb_enregistrements}</td>
+                      <td style={{ padding: '10px 12px', fontSize: 13, textAlign: 'right' }}>{s.duree_ms}</td>
+                      <td style={{ padding: '10px 12px' }}>
+                        <span style={{
+                          padding: '2px 8px',
+                          borderRadius: 4,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: s.statut === 'SUCCES' ? '#DCFCE7' : s.statut === 'ERREUR' ? '#FEE2E2' : '#FEF3C7',
+                          color: s.statut === 'SUCCES' ? '#16A34A' : s.statut === 'ERREUR' ? '#DC2626' : '#D97706'
+                        }}>
+                          {s.statut}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      
+      // ============== REPORTING ==============
+      case 'reporting':
+        return (
+          <div>
+            <div style={{ marginBottom: 20 }}>
+              <select
+                value={analysisScope.selectedAccount}
+                onChange={e => setAnalysisScope(p => ({ ...p, selectedAccount: e.target.value }))}
+                style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, minWidth: 300 }}
+              >
+                <option value="ALL">Tous les comptes</option>
+                {userComptes.map(c => (
+                  <option key={c.id} value={c.account_number}>{c.account_number} | {c.banque} | {c.devise}</option>
+                ))}
+              </select>
+            </div>
+            
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {[
+                { title: 'Position de trésorerie quotidienne', desc: 'Soldes et flux du jour', icon: LayoutDashboard },
+                { title: 'Rapport de rapprochement', desc: 'Rapprochés vs anomalies', icon: RefreshCw },
+                { title: 'Flux déclarés', desc: 'Liste complète filtrée', icon: FileText },
+                { title: 'Prévision de trésorerie', desc: 'Scénarios et graphiques', icon: TrendingUp },
+                { title: 'Analyse par catégorie', desc: 'Répartition enc/déc', icon: BarChart2 },
+                { title: 'Exposition multi-devises', desc: 'Positions de change', icon: Globe },
+              ].map((report, i) => {
+                const Icon = report.icon
+                return (
+                  <div key={i} style={{
+                    background: '#FFFFFF',
+                    borderRadius: 10,
+                    padding: 20,
+                    boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                      <div style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 8,
+                        background: '#EEF3FC',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        <Icon size={20} color="#3B6FD4" />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>{report.title}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>{report.desc}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        onClick={() => handleExport(`report_${i}`, `${report.title.toLowerCase().replace(/ /g, '_')}.csv`, 'Données rapport')}
+                        style={{
+                          flex: 1,
+                          height: 32,
+                          background: '#FFFFFF',
+                          color: '#1B2E5E',
+                          border: '1px solid #1B2E5E',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <Download size={12} />
+                        Excel
+                      </button>
+                      <button
+                        onClick={() => addToast(`Rapport ${report.title} exporté en PDF`)}
+                        style={{
+                          flex: 1,
+                          height: 32,
+                          background: '#FFFFFF',
+                          color: '#1B2E5E',
+                          border: '1px solid #1B2E5E',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <FileText size={12} />
+                        PDF
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            
+            {/* Custom report generator */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              marginTop: 24,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>
+                Générateur de rapport personnalisé
+              </div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Type de rapport</label>
+                  <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, minWidth: 200 }}>
+                    <option>Position de trésorerie</option>
+                    <option>Flux déclarés</option>
+                    <option>Rapprochement</option>
+                    <option>Prévision</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Période du</label>
+                  <input type="date" style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Au</label>
+                  <input type="date" style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Format</label>
+                  <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option>PDF</option>
+                    <option>Excel</option>
+                  </select>
+                </div>
+                <button
+                  onClick={() => addToast('Rapport personnalisé généré avec succès')}
+                  style={{
+                    height: 34,
+                    padding: '0 16px',
+                    background: '#1B2E5E',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Générer
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      
+      // ============== PARAMETRAGE (ADMIN_CLIENT) ==============
+      case 'parametrage':
+        return (
+          <div>
+            {/* Tabs */}
+            <div style={{ borderBottom: '2px solid #DDE3EF', marginBottom: 24 }}>
+              <div style={{ display: 'flex', gap: 0 }}>
+                {['Utilisateurs', 'Groupes & Permissions', 'Modules', 'Alertes & Seuils'].map((tab, i) => (
+                  <button
+                    key={tab}
+                    style={{
+                      padding: '10px 16px',
+                      background: 'none',
+                      border: 'none',
+                      borderBottom: i === 0 ? '2px solid #1B2E5E' : '2px solid transparent',
+                      marginBottom: -2,
+                      color: i === 0 ? '#1B2E5E' : '#64748B',
+                      fontWeight: i === 0 ? 600 : 500,
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* Users table */}
+            <div style={{
+              background: '#F8FAFC',
+              border: '1px solid #DDE3EF',
+              borderRadius: 8,
+              padding: '12px 16px',
+              marginBottom: 16
+            }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Rechercher</label>
+                  <input type="text" placeholder="Nom ou email..." style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <button style={{
+                  height: 34,
+                  padding: '0 16px',
+                  background: '#1B2E5E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}>
+                  <Plus size={14} />
+                  Ajouter
+                </button>
+              </div>
+            </div>
+            
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)',
+              overflow: 'hidden'
+            }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ background: '#F1F5F9', height: 40 }}>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Nom</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Email</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Rôle</th>
+                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Statut</th>
+                    <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', width: 80 }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MOCK_USERS.filter(u => u.entreprise_id === currentUser.entreprise_id).map(u => (
+                    <tr key={u.id} style={{ borderBottom: '1px solid #DDE3EF', height: 44 }}>
+                      <td style={{ padding: '0 12px', fontSize: 13, fontWeight: 500 }}>{u.nom}</td>
+                      <td style={{ padding: '0 12px', fontSize: 13, color: '#64748B' }}>{u.email}</td>
+                      <td style={{ padding: '0 12px' }}>
+                        <span style={{
+                          padding: '2px 8px',
+                          borderRadius: 4,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: ROLE_COLORS[u.role],
+                          color: '#FFFFFF'
+                        }}>
+                          {u.role.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0 12px' }}>
+                        <span style={{
+                          padding: '2px 8px',
+                          borderRadius: 4,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: '#DCFCE7',
+                          color: '#16A34A'
+                        }}>
+                          Actif
+                        </span>
+                      </td>
+                      <td style={{ padding: '0 12px', textAlign: 'center' }}>
+                        <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
+                          <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
+                            <Edit size={16} color="#64748B" />
+                          </button>
+                          <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
+                            <Trash2 size={16} color="#DC2626" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      
+      // ============== PARAMETRAGE CBS (ADMIN_BANQUE) ==============
+      case 'parametrage_cbs':
+        return (
+          <div>
+            {/* Tabs */}
+            <div style={{ borderBottom: '2px solid #DDE3EF', marginBottom: 24 }}>
+              <div style={{ display: 'flex', gap: 0 }}>
+                {['Connexion EBICS', 'Flux de données', 'Accès entreprises', 'Paramètres globaux'].map((tab, i) => (
+                  <button
+                    key={tab}
+                    style={{
+                      padding: '10px 16px',
+                      background: 'none',
+                      border: 'none',
+                      borderBottom: i === 0 ? '2px solid #1B2E5E' : '2px solid transparent',
+                      marginBottom: -2,
+                      color: i === 0 ? '#1B2E5E' : '#64748B',
+                      fontWeight: i === 0 ? 600 : 500,
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+            
+            {/* EBICS Configuration */}
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: 10,
+              padding: 20,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 20 }}>Configuration EBICS</div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Host CBS</label>
+                  <input type="text" defaultValue="cbs.creditagricole.ma" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Port</label>
+                  <input type="text" defaultValue="443" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Protocole</label>
+                  <select style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option>EBICS H004</option>
+                    <option>EBICS H005</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Format relevés</label>
+                  <select style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                    <option>MT940</option>
+                    <option>CAMT053</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Timeout (ms)</label>
+                  <input type="number" defaultValue="30000" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Certificat client</label>
+                  <button style={{
+                    width: '100%',
+                    height: 34,
+                    background: '#FFFFFF',
+                    color: '#1B2E5E',
+                    border: '1px solid #DDE3EF',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: 'pointer'
+                  }}>
+                    Télécharger le certificat
+                  </button>
+                </div>
+              </div>
+              
+              <div style={{ display: 'flex', gap: 12 }}>
+                <button
+                  onClick={() => addToast('CBS actif — Host: cbs.creditagricole.ma — Ping: 32ms')}
+                  style={{
+                    height: 34,
+                    padding: '0 16px',
+                    background: '#1B2E5E',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Tester la connexion
+                </button>
+                <button
+                  onClick={() => addToast('Configuration CBS enregistrée')}
+                  style={{
+                    height: 34,
+                    padding: '0 16px',
+                    background: '#FFFFFF',
+                    color: '#1B2E5E',
+                    border: '1px solid #1B2E5E',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Enregistrer la configuration
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      
+      // ============== REPORTING BANQUE ==============
+      case 'reporting_banque':
+        return (
+          <div>
+            <div style={{ marginBottom: 20 }}>
+              <select style={{ height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13, minWidth: 300 }}>
+                <option value="ALL">Toutes les entreprises</option>
+                {entreprises.map(e => (
+                  <option key={e.id} value={e.id}>{e.nom} ({e.client_code})</option>
+                ))}
+              </select>
+            </div>
+            
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+              {[
+                { title: 'Rapport consolidé multi-clients', desc: 'Vue globale de tous les clients', icon: Building2 },
+                { title: 'Alertes et incidents', desc: 'Synthèse des situations critiques', icon: AlertTriangle },
+                { title: 'Activité transactionnelle', desc: 'Volume et tendances', icon: BarChart2 },
+                { title: 'Performance rapprochement', desc: 'Taux et délais', icon: RefreshCw },
+              ].map((report, i) => {
+                const Icon = report.icon
+                return (
+                  <div key={i} style={{
+                    background: '#FFFFFF',
+                    borderRadius: 10,
+                    padding: 20,
+                    boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                      <div style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 8,
+                        background: '#EEF3FC',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        <Icon size={20} color="#3B6FD4" />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>{report.title}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>{report.desc}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        onClick={() => handleExport(`bank_report_${i}`, `rapport_banque_${i}.csv`, 'Données rapport banque')}
+                        style={{
+                          flex: 1,
+                          height: 32,
+                          background: '#FFFFFF',
+                          color: '#1B2E5E',
+                          border: '1px solid #1B2E5E',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <Download size={12} />
+                        Excel
+                      </button>
+                      <button
+                        onClick={() => addToast(`Rapport ${report.title} exporté en PDF`)}
+                        style={{
+                          flex: 1,
+                          height: 32,
+                          background: '#FFFFFF',
+                          color: '#1B2E5E',
+                          border: '1px solid #1B2E5E',
+                          borderRadius: 6,
+                          fontSize: 12,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <FileText size={12} />
+                        PDF
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      
       // ============== DEFAULT ==============
       default:
         return (
