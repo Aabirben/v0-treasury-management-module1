@@ -216,6 +216,110 @@ export default function TreasuryApp() {
   // Drawer state
   const [drawer, setDrawer] = useState({ open: false, mode: 'view', data: null as typeof MOCK_FLUX[0] | null, type: '' })
   
+  // Correction 1 - Parametrage tabs navigation
+  const [parametrageTab, setParametrageTab] = useState<'utilisateurs' | 'groupes' | 'modules' | 'alertes_seuils' | 'categories'>('utilisateurs')
+  const [parametrageCbsTab, setParametrageCbsTab] = useState<'connexion_ebics' | 'flux_donnees' | 'acces_entreprises' | 'params_globaux'>('connexion_ebics')
+  
+  // Correction 2 - Dossier entreprise drawer
+  const [dossierEntreprise, setDossierEntreprise] = useState<typeof MOCK_ENTREPRISES[0] | null>(null)
+  const [dossierOpen, setDossierOpen] = useState(false)
+  const [dossierTab, setDossierTab] = useState<'overview' | 'flux' | 'alertes' | 'prevision' | 'historique_cbs'>('overview')
+  
+  // Correction 3 - Reporting
+  const [selectedReportAccount, setSelectedReportAccount] = useState('ALL')
+  const [selectedReportClient, setSelectedReportClient] = useState<string | null>(null)
+  const [bankReportTab, setBankReportTab] = useState<'par_client' | 'consolide'>('par_client')
+  const [customReport, setCustomReport] = useState({ type: 'flux_declares', accounts: ['ALL'], dateFrom: '', dateTo: '', format: 'excel' })
+  const [customReportLoading, setCustomReportLoading] = useState(false)
+  
+  // Correction 4 - Parametrage CBS complet
+  const [cbsConfig, setCbsConfig] = useState({
+    host: 'cbs.creditagricole.ma',
+    port: '443',
+    protocole: 'H004',
+    format: 'MT940',
+    timeout_session: 30,
+    devises_autorisees: 'MAD, EUR, USD, GBP',
+    seuil_alerte_global: 500000,
+    cert_client_expiry: '15/01/2026',
+    cert_banque_expiry: '01/05/2025',
+    partenaire_id: 'TECHCORP-MA-001',
+    user_id: 'KARIM-ADM',
+  })
+  const [cbsTestLoading, setCbsTestLoading] = useState(false)
+  const [cbsSaveLoading, setCbsSaveLoading] = useState(false)
+  
+  const [cbsFlux, setCbsFlux] = useState([
+    { id:'cf1', nom:'Soldes temps réel', description:'Consultation soldes en temps réel via EBICS', format:'ISO 20022', frequence:'tempsReel', actif:true, derniere_synchro:'2025-03-29 08:14', prochain_sync:'Temps réel', statut:'ACTIF' },
+    { id:'cf2', nom:'Historique transactions', description:'Relevés de transactions passées MT940', format:'MT940', frequence:'heures', actif:true, derniere_synchro:'2025-03-29 08:00', prochain_sync:'2025-03-29 09:00', statut:'ACTIF' },
+    { id:'cf3', nom:'Taux de change', description:'Cours des devises étrangères en temps réel', format:'JSON', frequence:'heures', actif:true, derniere_synchro:'2025-03-29 07:30', prochain_sync:'2025-03-29 08:30', statut:'ACTIF' },
+    { id:'cf4', nom:'Relevés officiels MT940', description:'Relevés bancaires officiels format SWIFT', format:'MT940', frequence:'quotidien', actif:true, derniere_synchro:'2025-03-29 06:00', prochain_sync:'2025-03-30 06:00', statut:'ACTIF' },
+    { id:'cf5', nom:'Virements permanents', description:'Ordres de virement récurrents programmés', format:'PAIN.001', frequence:'quotidien', actif:true, derniere_synchro:'2025-03-29 06:05', prochain_sync:'2025-03-30 06:05', statut:'ACTIF' },
+    { id:'cf6', nom:'Prévision flux CBS', description:'Projections de trésorerie calculées par le CBS', format:'CAMT053', frequence:'quotidien', actif:true, derniere_synchro:'2025-03-29 06:10', prochain_sync:'2025-03-30 06:10', statut:'ACTIF' },
+    { id:'cf7', nom:'Positions multi-devises', description:'Valorisation des positions en devises étrangères', format:'ISO 15022', frequence:'hebdomadaire', actif:false, derniere_synchro:'2025-03-24 06:00', prochain_sync:'2025-03-31 06:00', statut:'INACTIF' },
+  ])
+  const [syncoLoading, setSyncoLoading] = useState<Record<string, boolean>>({})
+  
+  const [globalParams, setGlobalParams] = useState([
+    { key:'seuil_alerte_global', label:'Seuil alerte global', valeur:'500000', unit:'MAD', description:'Seuil en-dessous duquel une alerte globale est déclenchée', impact:'Toutes les entreprises', modifie_le:'01/03/2025' },
+    { key:'timeout_session', label:'Timeout session', valeur:'30', unit:'minutes', description:'Durée maximale d\'inactivité avant déconnexion automatique', impact:'Tous les utilisateurs', modifie_le:'15/01/2025' },
+    { key:'devises_autorisees', label:'Devises autorisées', valeur:'MAD, EUR, USD, GBP', unit:'', description:'Liste des devises actives sur la plateforme', impact:'Comptes multi-devises', modifie_le:'01/01/2025' },
+    { key:'format_releves', label:'Format relevés CBS', valeur:'MT940', unit:'', description:'Format par défaut pour les relevés bancaires depuis le CBS', impact:'Interface ERP/EBICS', modifie_le:'01/03/2025' },
+    { key:'horizon_prevision', label:'Horizon prévision défaut', valeur:'30', unit:'jours', description:'Horizon de prévision affiché par défaut sur le dashboard', impact:'Tableau de bord', modifie_le:'10/02/2025' },
+    { key:'score_matching_min', label:'Score matching minimum', valeur:'70', unit:'%', description:'Score minimum pour accepter un rapprochement automatique', impact:'Rapprochement bancaire', modifie_le:'15/02/2025' },
+    { key:'duree_retention', label:'Durée rétention données', valeur:'24', unit:'mois', description:'Durée de conservation des données de trésorerie', impact:'Stockage et archivage', modifie_le:'01/01/2025' },
+  ])
+  const [editingParam, setEditingParam] = useState<string | null>(null)
+  const [pendingChanges, setPendingChanges] = useState<Record<string, string>>({})
+  
+  // Correction 5 - ERP Config per client
+  const [erpConfigs, setErpConfigs] = useState([
+    {
+      entreprise_id: 'e1',
+      entreprise_nom: 'TechCorp Maroc SARL',
+      mode_echange: 'EBICS',
+      ebics: { host: 'cbs.creditagricole.ma', port: 443, protocole: 'H004', format: 'MT940', partenaire_id: 'TECHCORP-MA-001', user_id: 'KARIM-ADM', cert_client_expiry: '15/01/2026', cert_banque_expiry: '01/05/2025', statut: 'CONNECTE' },
+      api: { endpoint: 'https://api.sage-x3.techcorp.ma/treasury/v1', auth_type: 'BEARER', api_key: 'sk-****-****-****-8f2a', timeout_ms: 5000, statut: 'NON_CONFIGURE' },
+      fichier: { format: 'CSV', depot: 'SFTP', chemin: '/exports/tresorerie/', frequence: 'quotidien', statut: 'NON_CONFIGURE' },
+      criteres_rapprochement: {
+        reference: { actif: true, poids: 40, priorite: 1, description: 'Numéro de référence identique ou similaire' },
+        montant: { actif: true, poids: 30, priorite: 2, tolerance_pct: 0, description: 'Montant exact (tolérance 0%)' },
+        date_facture: { actif: true, poids: 20, priorite: 3, tolerance_jours: 2, description: 'Date facture / date valeur CBS +/-2 jours' },
+        contrepartie: { actif: true, poids: 10, priorite: 4, description: 'Nom contrepartie (correspondance partielle)' },
+        devise: { actif: false, poids: 0, priorite: 5, description: 'Devise identique' },
+        libelle_cbs: { actif: false, poids: 0, priorite: 6, description: 'Libellé CBS contient référence ERP' },
+      },
+      score_minimum_auto: 70,
+      score_minimum_suggestion: 40,
+      actif: true,
+      date_creation: '01/03/2025',
+      derniere_modification: '15/03/2025',
+    },
+    {
+      entreprise_id: 'e2',
+      entreprise_nom: 'Atlas Distribution SA',
+      mode_echange: 'API',
+      ebics: { host: '', port: 443, protocole: 'H005', format: 'CAMT053', partenaire_id: '', user_id: '', cert_client_expiry: '', cert_banque_expiry: '', statut: 'NON_CONFIGURE' },
+      api: { endpoint: 'https://erp.atlas-distrib.ma/api/v2/cash', auth_type: 'API_KEY', api_key: 'ak-****-****-****-3d9c', timeout_ms: 8000, statut: 'CONNECTE' },
+      fichier: { format: 'XLSX', depot: 'SFTP', chemin: '/exports/', frequence: 'quotidien', statut: 'NON_CONFIGURE' },
+      criteres_rapprochement: {
+        reference: { actif: true, poids: 35, priorite: 1, description: 'Référence ERP dans libellé CBS' },
+        montant: { actif: true, poids: 35, priorite: 2, tolerance_pct: 1, description: 'Montant +/-1%' },
+        date_facture: { actif: true, poids: 20, priorite: 3, tolerance_jours: 5, description: 'Date +/-5 jours' },
+        contrepartie: { actif: true, poids: 10, priorite: 4, description: 'Contrepartie partielle' },
+        devise: { actif: false, poids: 0, priorite: 5, description: 'Devise identique' },
+        libelle_cbs: { actif: true, poids: 0, priorite: 6, description: 'Libellé CBS contient référence' },
+      },
+      score_minimum_auto: 80,
+      score_minimum_suggestion: 50,
+      actif: true,
+      date_creation: '15/02/2025',
+      derniere_modification: '20/03/2025',
+    },
+  ])
+  const [erpConfigDrawer, setErpConfigDrawer] = useState<{ open: boolean, entreprise: typeof MOCK_ENTREPRISES[0] | null }>({ open: false, entreprise: null })
+  const [erpConfigTab, setErpConfigTab] = useState<'mode_echange' | 'criteres' | 'modules'>('mode_echange')
+  
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -2867,241 +2971,791 @@ export default function TreasuryApp() {
       
       // ============== PARAMETRAGE (ADMIN_CLIENT) ==============
       case 'parametrage':
+        const PARAMETRAGE_TABS = [
+          { key: 'utilisateurs', label: 'Utilisateurs' },
+          { key: 'groupes', label: 'Groupes & Permissions' },
+          { key: 'modules', label: 'Modules & Fonctionnalités' },
+          { key: 'alertes_seuils', label: 'Alertes & Seuils' },
+          { key: 'categories', label: 'Catégories' },
+        ] as const
+        
         return (
           <div>
             {/* Tabs */}
             <div style={{ borderBottom: '2px solid #DDE3EF', marginBottom: 24 }}>
               <div style={{ display: 'flex', gap: 0 }}>
-                {['Utilisateurs', 'Groupes & Permissions', 'Modules', 'Alertes & Seuils'].map((tab, i) => (
+                {PARAMETRAGE_TABS.map(tab => (
                   <button
-                    key={tab}
+                    key={tab.key}
+                    onClick={() => setParametrageTab(tab.key)}
                     style={{
                       padding: '10px 16px',
                       background: 'none',
                       border: 'none',
-                      borderBottom: i === 0 ? '2px solid #1B2E5E' : '2px solid transparent',
+                      borderBottom: parametrageTab === tab.key ? '2px solid #1B2E5E' : '2px solid transparent',
                       marginBottom: -2,
-                      color: i === 0 ? '#1B2E5E' : '#64748B',
-                      fontWeight: i === 0 ? 600 : 500,
+                      color: parametrageTab === tab.key ? '#1B2E5E' : '#64748B',
+                      fontWeight: parametrageTab === tab.key ? 600 : 500,
                       fontSize: 13,
                       cursor: 'pointer'
                     }}
                   >
-                    {tab}
+                    {tab.label}
                   </button>
                 ))}
               </div>
             </div>
             
-            {/* Users table */}
-            <div style={{
-              background: '#F8FAFC',
-              border: '1px solid #DDE3EF',
-              borderRadius: 8,
-              padding: '12px 16px',
-              marginBottom: 16
-            }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Rechercher</label>
-                  <input type="text" placeholder="Nom ou email..." style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
-                </div>
-                <button style={{
-                  height: 34,
-                  padding: '0 16px',
-                  background: '#1B2E5E',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: 6,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
+            {/* Tab: Utilisateurs */}
+            {parametrageTab === 'utilisateurs' && (
+              <div>
+                <div style={{
+                  background: '#F8FAFC',
+                  border: '1px solid #DDE3EF',
+                  borderRadius: 8,
+                  padding: '12px 16px',
+                  marginBottom: 16
                 }}>
-                  <Plus size={14} />
-                  Ajouter
-                </button>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Rechercher</label>
+                      <input type="text" placeholder="Nom ou email..." style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                    </div>
+                    <button style={{
+                      height: 34,
+                      padding: '0 16px',
+                      background: '#1B2E5E',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}>
+                      <Plus size={14} />
+                      Ajouter un utilisateur
+                    </button>
+                  </div>
+                </div>
+                
+                <div style={{
+                  background: '#FFFFFF',
+                  borderRadius: 10,
+                  boxShadow: '0 1px 4px rgba(0,0,0,0.07)',
+                  overflow: 'hidden'
+                }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ background: '#F1F5F9', height: 40 }}>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Nom</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Email</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Rôle</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Statut</th>
+                        <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', width: 80 }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {MOCK_USERS.filter(u => u.entreprise_id === currentUser.entreprise_id).map(u => (
+                        <tr key={u.id} style={{ borderBottom: '1px solid #DDE3EF', height: 44 }}>
+                          <td style={{ padding: '0 12px', fontSize: 13, fontWeight: 500 }}>{u.nom}</td>
+                          <td style={{ padding: '0 12px', fontSize: 13, color: '#64748B' }}>{u.email}</td>
+                          <td style={{ padding: '0 12px' }}>
+                            <span style={{
+                              padding: '2px 8px',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: ROLE_COLORS[u.role],
+                              color: '#FFFFFF'
+                            }}>
+                              {u.role.replace('_', ' ')}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0 12px' }}>
+                            <span style={{
+                              padding: '2px 8px',
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background: '#DCFCE7',
+                              color: '#16A34A'
+                            }}>
+                              Actif
+                            </span>
+                          </td>
+                          <td style={{ padding: '0 12px', textAlign: 'center' }}>
+                            <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
+                              <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
+                                <Edit size={16} color="#64748B" />
+                              </button>
+                              <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
+                                <Trash2 size={16} color="#DC2626" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            )}
             
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: 10,
-              boxShadow: '0 1px 4px rgba(0,0,0,0.07)',
-              overflow: 'hidden'
-            }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ background: '#F1F5F9', height: 40 }}>
-                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Nom</th>
-                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Email</th>
-                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Rôle</th>
-                    <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase' }}>Statut</th>
-                    <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', width: 80 }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {MOCK_USERS.filter(u => u.entreprise_id === currentUser.entreprise_id).map(u => (
-                    <tr key={u.id} style={{ borderBottom: '1px solid #DDE3EF', height: 44 }}>
-                      <td style={{ padding: '0 12px', fontSize: 13, fontWeight: 500 }}>{u.nom}</td>
-                      <td style={{ padding: '0 12px', fontSize: 13, color: '#64748B' }}>{u.email}</td>
-                      <td style={{ padding: '0 12px' }}>
-                        <span style={{
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: ROLE_COLORS[u.role],
-                          color: '#FFFFFF'
-                        }}>
-                          {u.role.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td style={{ padding: '0 12px' }}>
-                        <span style={{
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: '#DCFCE7',
-                          color: '#16A34A'
-                        }}>
-                          Actif
-                        </span>
-                      </td>
-                      <td style={{ padding: '0 12px', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                          <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
-                            <Edit size={16} color="#64748B" />
-                          </button>
-                          <button style={{ width: 28, height: 28, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer' }}>
-                            <Trash2 size={16} color="#DC2626" />
-                          </button>
+            {/* Tab: Groupes & Permissions */}
+            {parametrageTab === 'groupes' && (
+              <div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 24 }}>
+                  {/* Groups list */}
+                  <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>Groupes</div>
+                      <button style={{ height: 28, padding: '0 12px', background: '#1B2E5E', color: '#FFFFFF', border: 'none', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                    {['Trésorier', 'Admin Entreprise', 'Lecteur'].map((groupe, i) => (
+                      <div key={groupe} style={{
+                        padding: '10px 12px',
+                        border: i === 0 ? '2px solid #1B2E5E' : '1px solid #DDE3EF',
+                        borderRadius: 8,
+                        marginBottom: 8,
+                        cursor: 'pointer',
+                        background: i === 0 ? '#EEF3FC' : '#FFFFFF'
+                      }}>
+                        <div style={{ fontSize: 13, fontWeight: 500, color: '#1E293B' }}>{groupe}</div>
+                        <div style={{ fontSize: 11, color: '#64748B' }}>{i === 0 ? '2 utilisateurs' : i === 1 ? '1 utilisateur' : '0 utilisateur'}</div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {/* Permissions */}
+                  <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Permissions du groupe Trésorier</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {[
+                        { label: 'Déclarer des flux', key: 'canDeclareFlux', checked: true },
+                        { label: 'Valider des flux', key: 'canValidateFlux', checked: false },
+                        { label: 'Supprimer des flux', key: 'canDeleteFlux', checked: false },
+                        { label: 'Importer ERP', key: 'canImportERP', checked: true },
+                        { label: 'Importer Excel', key: 'canImportExcel', checked: true },
+                        { label: 'Exporter des données', key: 'canExport', checked: true },
+                        { label: 'Accès reporting', key: 'canAccessReporting', checked: true },
+                        { label: 'Configurer les alertes', key: 'canConfigureAlertes', checked: true },
+                        { label: 'Accès multi-devises', key: 'canAccessMultiDevises', checked: true },
+                        { label: 'Accès rapprochement', key: 'canAccessRapprochement', checked: true },
+                      ].map(perm => (
+                        <label key={perm.key} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                          <input type="checkbox" defaultChecked={perm.checked} style={{ width: 16, height: 16 }} />
+                          <span style={{ fontSize: 13, color: '#1E293B' }}>{perm.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <button style={{
+                      marginTop: 20,
+                      height: 34,
+                      padding: '0 16px',
+                      background: '#1B2E5E',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}>
+                      Enregistrer les permissions
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            {/* Tab: Modules & Fonctionnalités */}
+            {parametrageTab === 'modules' && (
+              <div>
+                <div style={{ background: '#EEF3FC', border: '1px solid #3B6FD4', borderRadius: 8, padding: 12, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Info size={20} color="#3B6FD4" />
+                  <span style={{ fontSize: 13, color: '#1B2E5E' }}>
+                    Les modules actifs sont configurés par votre banque. Contactez votre conseiller pour modifier votre abonnement.
+                  </span>
+                </div>
+                
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+                  {[
+                    { key: 'dashboard', label: 'Tableau de bord', desc: 'Vue consolidée de la trésorerie' },
+                    { key: 'flux', label: 'Flux déclarés', desc: 'Gestion des flux prévisionnels' },
+                    { key: 'prevision', label: 'Prévision', desc: 'Scénarios et projections' },
+                    { key: 'rapprochement', label: 'Rapprochement', desc: 'Rapprochement ERP/CBS' },
+                    { key: 'multidevises', label: 'Multi-devises', desc: 'Gestion des positions de change' },
+                    { key: 'erp', label: 'Interface ERP/EBICS', desc: 'Intégration système bancaire' },
+                    { key: 'alertes', label: 'Alertes', desc: 'Notifications et seuils' },
+                    { key: 'reporting', label: 'Reporting', desc: 'Génération de rapports' },
+                  ].map(mod => {
+                    const isActive = isModuleActive(mod.key)
+                    return (
+                      <div key={mod.key} style={{
+                        background: '#FFFFFF',
+                        borderRadius: 10,
+                        padding: 16,
+                        border: isActive ? '2px solid #16A34A' : '1px solid #DDE3EF',
+                        boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                          <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>{mod.label}</div>
+                          <span style={{
+                            padding: '2px 8px',
+                            borderRadius: 4,
+                            fontSize: 10,
+                            fontWeight: 600,
+                            background: isActive ? '#DCFCE7' : '#F1F5F9',
+                            color: isActive ? '#16A34A' : '#64748B'
+                          }}>
+                            {isActive ? 'ACTIF' : 'INACTIF'}
+                          </span>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>{mod.desc}</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            
+            {/* Tab: Alertes & Seuils */}
+            {parametrageTab === 'alertes_seuils' && (
+              <div>
+                <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 20, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Configuration des seuils par compte</div>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ background: '#F1F5F9' }}>
+                        <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Compte</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Devise</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Seuil minimum</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'right', fontSize: 11, color: '#64748B' }}>Seuil critique</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#64748B' }}>Alerte email</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#64748B', width: 80 }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {userComptes.map(c => (
+                        <tr key={c.id} style={{ borderBottom: '1px solid #DDE3EF' }}>
+                          <td style={{ padding: '10px 12px', fontSize: 13 }}>{c.account_number.slice(-8)} - {c.type}</td>
+                          <td style={{ padding: '10px 12px', fontSize: 13 }}>{c.devise}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                            <input type="number" defaultValue={c.seuil_min} style={{ width: 100, height: 28, border: '1px solid #DDE3EF', borderRadius: 4, padding: '0 8px', fontSize: 12, textAlign: 'right' }} />
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                            <input type="number" defaultValue={c.seuil_critique} style={{ width: 100, height: 28, border: '1px solid #DDE3EF', borderRadius: 4, padding: '0 8px', fontSize: 12, textAlign: 'right' }} />
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                            <input type="checkbox" defaultChecked style={{ width: 16, height: 16 }} />
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                            <button style={{ background: 'none', border: 'none', color: '#3B6FD4', fontSize: 12, cursor: 'pointer' }}>Modifier</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <button
+                    onClick={() => addToast('Seuils enregistrés avec succès')}
+                    style={{
+                      marginTop: 16,
+                      height: 34,
+                      padding: '0 16px',
+                      background: '#1B2E5E',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Enregistrer les seuils
+                  </button>
+                </div>
+              </div>
+            )}
+            
+            {/* Tab: Catégories */}
+            {parametrageTab === 'categories' && (
+              <div>
+                <div style={{
+                  background: '#F8FAFC',
+                  border: '1px solid #DDE3EF',
+                  borderRadius: 8,
+                  padding: '12px 16px',
+                  marginBottom: 16
+                }}>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4 }}>Nouvelle catégorie</label>
+                      <input type="text" placeholder="Nom de la catégorie..." style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                    </div>
+                    <button style={{
+                      height: 34,
+                      padding: '0 16px',
+                      background: '#1B2E5E',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}>
+                      <Plus size={14} />
+                      Ajouter
+                    </button>
+                  </div>
+                </div>
+                
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+                  <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#16A34A', marginBottom: 12 }}>Catégories Encaissement</div>
+                    {['Ventes clients', 'Subventions', 'Remboursements', 'Produits financiers'].map(cat => (
+                      <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #F1F5F9' }}>
+                        <span style={{ fontSize: 13 }}>{cat}</span>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button style={{ width: 24, height: 24, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}><Edit size={14} color="#64748B" /></button>
+                          <button style={{ width: 24, height: 24, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}><Trash2 size={14} color="#DC2626" /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 16, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: '#DC2626', marginBottom: 12 }}>Catégories Décaissement</div>
+                    {['Fournisseurs', 'RH - Salaires', 'Charges sociales', 'Fiscalité', 'Immobilier', 'Assurances', 'Charges fixes', 'Financier'].map(cat => (
+                      <div key={cat} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid #F1F5F9' }}>
+                        <span style={{ fontSize: 13 }}>{cat}</span>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button style={{ width: 24, height: 24, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}><Edit size={14} color="#64748B" /></button>
+                          <button style={{ width: 24, height: 24, border: 'none', borderRadius: 4, background: 'transparent', cursor: 'pointer' }}><Trash2 size={14} color="#DC2626" /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )
       
       // ============== PARAMETRAGE CBS (ADMIN_BANQUE) ==============
       case 'parametrage_cbs':
+        const CBS_TABS = [
+          { key: 'connexion_ebics', label: 'Connexion EBICS' },
+          { key: 'flux_donnees', label: 'Flux de données' },
+          { key: 'acces_entreprises', label: 'Accès entreprises' },
+          { key: 'params_globaux', label: 'Paramètres globaux' },
+        ] as const
+        
+        const FREQ_OPTIONS = [
+          { value: 'tempsReel', label: 'Temps réel', color: '#16A34A' },
+          { value: 'heures', label: 'Toutes les heures', color: '#3B6FD4' },
+          { value: 'quotidien', label: 'Quotidien', color: '#1B2E5E' },
+          { value: 'hebdomadaire', label: 'Hebdomadaire', color: '#64748B' },
+        ]
+        
+        const handleManualSync = (fluxId: string, fluxNom: string) => {
+          setSyncoLoading(p => ({ ...p, [fluxId]: true }))
+          setTimeout(() => {
+            const nb = Math.floor(Math.random() * 30) + 5
+            setCbsFlux(prev => prev.map(f =>
+              f.id === fluxId
+                ? { ...f, derniere_synchro: `2025-03-29 ${new Date().toTimeString().slice(0, 5)}`, statut: 'ACTIF' }
+                : f
+            ))
+            setSyncoLoading(p => ({ ...p, [fluxId]: false }))
+            addToast(`${nb} enregistrements importés depuis "${fluxNom}"`)
+          }, 1500)
+        }
+        
         return (
           <div>
             {/* Tabs */}
             <div style={{ borderBottom: '2px solid #DDE3EF', marginBottom: 24 }}>
               <div style={{ display: 'flex', gap: 0 }}>
-                {['Connexion EBICS', 'Flux de données', 'Accès entreprises', 'Paramètres globaux'].map((tab, i) => (
+                {CBS_TABS.map(tab => (
                   <button
-                    key={tab}
+                    key={tab.key}
+                    onClick={() => setParametrageCbsTab(tab.key)}
                     style={{
                       padding: '10px 16px',
                       background: 'none',
                       border: 'none',
-                      borderBottom: i === 0 ? '2px solid #1B2E5E' : '2px solid transparent',
+                      borderBottom: parametrageCbsTab === tab.key ? '2px solid #1B2E5E' : '2px solid transparent',
                       marginBottom: -2,
-                      color: i === 0 ? '#1B2E5E' : '#64748B',
-                      fontWeight: i === 0 ? 600 : 500,
+                      color: parametrageCbsTab === tab.key ? '#1B2E5E' : '#64748B',
+                      fontWeight: parametrageCbsTab === tab.key ? 600 : 500,
                       fontSize: 13,
                       cursor: 'pointer'
                     }}
                   >
-                    {tab}
+                    {tab.label}
                   </button>
                 ))}
               </div>
             </div>
             
-            {/* EBICS Configuration */}
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: 10,
-              padding: 20,
-              boxShadow: '0 1px 4px rgba(0,0,0,0.07)'
-            }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 20 }}>Configuration EBICS</div>
-              
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Host CBS</label>
-                  <input type="text" defaultValue="cbs.creditagricole.ma" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+            {/* Tab: Connexion EBICS */}
+            {parametrageCbsTab === 'connexion_ebics' && (
+              <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 20, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 20 }}>Configuration EBICS</div>
+                
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Host CBS</label>
+                    <input type="text" value={cbsConfig.host} onChange={e => setCbsConfig(p => ({ ...p, host: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Port</label>
+                    <input type="text" value={cbsConfig.port} onChange={e => setCbsConfig(p => ({ ...p, port: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Protocole</label>
+                    <select value={cbsConfig.protocole} onChange={e => setCbsConfig(p => ({ ...p, protocole: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                      <option value="H004">EBICS H004</option>
+                      <option value="H005">EBICS H005</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Format relevés</label>
+                    <select value={cbsConfig.format} onChange={e => setCbsConfig(p => ({ ...p, format: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
+                      <option value="MT940">MT940</option>
+                      <option value="CAMT053">CAMT053</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Timeout session (min)</label>
+                    <input type="number" value={cbsConfig.timeout_session} onChange={e => setCbsConfig(p => ({ ...p, timeout_session: parseInt(e.target.value) }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Devises autorisées</label>
+                    <input type="text" value={cbsConfig.devises_autorisees} onChange={e => setCbsConfig(p => ({ ...p, devises_autorisees: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Partenaire ID</label>
+                    <input type="text" value={cbsConfig.partenaire_id} onChange={e => setCbsConfig(p => ({ ...p, partenaire_id: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>User ID EBICS</label>
+                    <input type="text" value={cbsConfig.user_id} onChange={e => setCbsConfig(p => ({ ...p, user_id: e.target.value }))} style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Certificat client (expiration)</label>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ padding: '4px 10px', background: '#DCFCE7', color: '#16A34A', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>{cbsConfig.cert_client_expiry}</span>
+                      <button style={{ height: 34, padding: '0 12px', background: '#FFFFFF', color: '#1B2E5E', border: '1px solid #DDE3EF', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Mettre à jour</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Certificat banque (expiration)</label>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ padding: '4px 10px', background: '#FEF3C7', color: '#D97706', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>{cbsConfig.cert_banque_expiry}</span>
+                      <span style={{ fontSize: 11, color: '#D97706' }}>Expire dans 45 jours</span>
+                      <button style={{ height: 34, padding: '0 12px', background: '#FFFFFF', color: '#1B2E5E', border: '1px solid #DDE3EF', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Mettre à jour</button>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Port</label>
-                  <input type="text" defaultValue="443" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Protocole</label>
-                  <select style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
-                    <option>EBICS H004</option>
-                    <option>EBICS H005</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Format relevés</label>
-                  <select style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }}>
-                    <option>MT940</option>
-                    <option>CAMT053</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Timeout (ms)</label>
-                  <input type="number" defaultValue="30000" style={{ width: '100%', height: 34, border: '1px solid #DDE3EF', borderRadius: 6, padding: '0 12px', fontSize: 13 }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, color: '#64748B', marginBottom: 6 }}>Certificat client</label>
-                  <button style={{
-                    width: '100%',
-                    height: 34,
-                    background: '#FFFFFF',
-                    color: '#1B2E5E',
-                    border: '1px solid #DDE3EF',
-                    borderRadius: 6,
-                    fontSize: 13,
-                    cursor: 'pointer'
-                  }}>
-                    Télécharger le certificat
+                
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <button
+                    disabled={cbsTestLoading}
+                    onClick={() => {
+                      setCbsTestLoading(true)
+                      setTimeout(() => {
+                        setCbsTestLoading(false)
+                        addToast(`CBS actif — Host: ${cbsConfig.host} — Ping: 32ms — Certificat valide`)
+                      }, 2000)
+                    }}
+                    style={{ height: 34, padding: '0 16px', background: '#1B2E5E', color: '#FFFFFF', border: 'none', borderRadius: 6, fontSize: 13, cursor: 'pointer', opacity: cbsTestLoading ? 0.7 : 1 }}
+                  >
+                    {cbsTestLoading ? 'Test en cours...' : 'Tester la connexion EBICS'}
+                  </button>
+                  <button
+                    disabled={cbsSaveLoading}
+                    onClick={() => {
+                      setCbsSaveLoading(true)
+                      setTimeout(() => {
+                        setCbsSaveLoading(false)
+                        addToast('Configuration CBS enregistrée')
+                      }, 1000)
+                    }}
+                    style={{ height: 34, padding: '0 16px', background: '#FFFFFF', color: '#1B2E5E', border: '1px solid #1B2E5E', borderRadius: 6, fontSize: 13, cursor: 'pointer', opacity: cbsSaveLoading ? 0.7 : 1 }}
+                  >
+                    {cbsSaveLoading ? 'Enregistrement...' : 'Enregistrer la configuration'}
                   </button>
                 </div>
               </div>
-              
-              <div style={{ display: 'flex', gap: 12 }}>
+            )}
+            
+            {/* Tab: Flux de données */}
+            {parametrageCbsTab === 'flux_donnees' && (
+              <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 20, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B', marginBottom: 16 }}>Flux de données CBS</div>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: '#F1F5F9' }}>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Flux de données</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Format</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Fréquence</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#64748B' }}>Actif</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Dernière synchro</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Prochain sync</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Statut</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'center', fontSize: 11, color: '#64748B' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cbsFlux.map(f => {
+                      const freqOpt = FREQ_OPTIONS.find(o => o.value === f.frequence)
+                      return (
+                        <tr key={f.id} style={{ borderBottom: '1px solid #DDE3EF' }}>
+                          <td style={{ padding: '10px 12px' }}>
+                            <div style={{ fontSize: 13, fontWeight: 500 }}>{f.nom}</div>
+                            <div style={{ fontSize: 11, color: '#64748B' }}>{f.description}</div>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 600, background: '#F1F5F9', color: '#64748B' }}>{f.format}</span>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <select
+                              value={f.frequence}
+                              onChange={e => setCbsFlux(prev => prev.map(fl => fl.id === f.id ? { ...fl, frequence: e.target.value } : fl))}
+                              style={{ height: 28, border: '1px solid #DDE3EF', borderRadius: 4, padding: '0 8px', fontSize: 11, background: freqOpt?.color || '#64748B', color: '#FFFFFF' }}
+                            >
+                              {FREQ_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                            <button
+                              onClick={() => setCbsFlux(prev => prev.map(fl => fl.id === f.id ? { ...fl, actif: !fl.actif, statut: !fl.actif ? 'ACTIF' : 'INACTIF' } : fl))}
+                              style={{
+                                width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
+                                background: f.actif ? '#1B2E5E' : '#E2E8F0',
+                                position: 'relative'
+                              }}
+                            >
+                              <div style={{
+                                width: 18, height: 18, borderRadius: '50%', background: '#FFFFFF',
+                                position: 'absolute', top: 3, left: f.actif ? 23 : 3, transition: 'left 0.2s'
+                              }} />
+                            </button>
+                          </td>
+                          <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748B' }}>{f.derniere_synchro}</td>
+                          <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748B' }}>{f.prochain_sync}</td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <span style={{
+                              padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600,
+                              background: f.statut === 'ACTIF' ? '#DCFCE7' : '#F1F5F9',
+                              color: f.statut === 'ACTIF' ? '#16A34A' : '#64748B'
+                            }}>
+                              {f.statut}
+                            </span>
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                            <button
+                              disabled={syncoLoading[f.id]}
+                              onClick={() => handleManualSync(f.id, f.nom)}
+                              style={{ height: 28, padding: '0 10px', background: '#FFFFFF', color: '#1B2E5E', border: '1px solid #1B2E5E', borderRadius: 4, fontSize: 11, cursor: 'pointer', opacity: syncoLoading[f.id] ? 0.7 : 1 }}
+                            >
+                              {syncoLoading[f.id] ? 'Sync...' : 'Synchro manuelle'}
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            
+            {/* Tab: Accès entreprises */}
+            {parametrageCbsTab === 'acces_entreprises' && (
+              <div>
+                <div style={{ background: '#EEF3FC', border: '1px solid #3B6FD4', borderRadius: 8, padding: 12, marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Info size={20} color="#3B6FD4" />
+                  <span style={{ fontSize: 13, color: '#1B2E5E' }}>
+                    Configurez le mode d&apos;échange ERP et les critères de rapprochement pour chaque entreprise cliente.
+                  </span>
+                </div>
+                
+                <div style={{ background: '#FFFFFF', borderRadius: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.07)', overflow: 'hidden' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ background: '#F1F5F9', height: 40 }}>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Entreprise</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Code client</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Mode échange</th>
+                        <th style={{ padding: '0 12px', textAlign: 'left', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Statut connexion</th>
+                        <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Score auto</th>
+                        <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Actif</th>
+                        <th style={{ padding: '0 12px', textAlign: 'center', fontSize: 11.5, color: '#64748B', fontWeight: 600, width: 120 }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {entreprises.map(e => {
+                        const config = erpConfigs.find(c => c.entreprise_id === e.id)
+                        const modeStatut = config ? (
+                          config.mode_echange === 'EBICS' ? config.ebics.statut :
+                          config.mode_echange === 'API' ? config.api.statut :
+                          config.fichier.statut
+                        ) : 'NON_CONFIGURE'
+                        
+                        return (
+                          <tr key={e.id} style={{ borderBottom: '1px solid #DDE3EF', height: 50 }}>
+                            <td style={{ padding: '0 12px', fontSize: 13, fontWeight: 500 }}>{e.nom}</td>
+                            <td style={{ padding: '0 12px', fontSize: 12, color: '#64748B' }}>{e.client_code}</td>
+                            <td style={{ padding: '0 12px' }}>
+                              <span style={{
+                                padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
+                                background: config?.mode_echange === 'EBICS' ? '#1B2E5E' : config?.mode_echange === 'API' ? '#3B6FD4' : '#64748B',
+                                color: '#FFFFFF'
+                              }}>
+                                {config?.mode_echange || 'NON CONFIGURE'}
+                              </span>
+                            </td>
+                            <td style={{ padding: '0 12px' }}>
+                              <span style={{
+                                padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
+                                background: modeStatut === 'CONNECTE' ? '#DCFCE7' : modeStatut === 'CONFIGURE' ? '#FEF3C7' : '#F1F5F9',
+                                color: modeStatut === 'CONNECTE' ? '#16A34A' : modeStatut === 'CONFIGURE' ? '#D97706' : '#64748B'
+                              }}>
+                                {modeStatut}
+                              </span>
+                            </td>
+                            <td style={{ padding: '0 12px', textAlign: 'center', fontSize: 13 }}>{config?.score_minimum_auto || '-'}%</td>
+                            <td style={{ padding: '0 12px', textAlign: 'center' }}>
+                              <div style={{
+                                width: 10, height: 10, borderRadius: '50%',
+                                background: config?.actif ? '#16A34A' : '#DC2626',
+                                margin: '0 auto'
+                              }} />
+                            </td>
+                            <td style={{ padding: '0 12px', textAlign: 'center' }}>
+                              <button
+                                onClick={() => {
+                                  setErpConfigDrawer({ open: true, entreprise: e })
+                                  setErpConfigTab('mode_echange')
+                                }}
+                                style={{ height: 28, padding: '0 12px', background: '#1B2E5E', color: '#FFFFFF', border: 'none', borderRadius: 4, fontSize: 11, cursor: 'pointer' }}
+                              >
+                                Configurer
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            
+            {/* Tab: Paramètres globaux */}
+            {parametrageCbsTab === 'params_globaux' && (
+              <div style={{ background: '#FFFFFF', borderRadius: 10, padding: 20, boxShadow: '0 1px 4px rgba(0,0,0,0.07)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1E293B' }}>Paramètres globaux</div>
+                  {Object.keys(pendingChanges).length > 0 && (
+                    <span style={{ padding: '4px 10px', background: '#FEF3C7', color: '#D97706', borderRadius: 4, fontSize: 11, fontWeight: 600 }}>
+                      {Object.keys(pendingChanges).length} modification(s) non enregistrée(s)
+                    </span>
+                  )}
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ background: '#F1F5F9' }}>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Paramètre</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Valeur actuelle</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Unité</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Description</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Impact</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, color: '#64748B' }}>Modifié le</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {globalParams.map(p => (
+                      <tr key={p.key} style={{ borderBottom: '1px solid #DDE3EF' }}>
+                        <td style={{ padding: '10px 12px', fontSize: 13, fontWeight: 500 }}>{p.label}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          {editingParam === p.key ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              defaultValue={pendingChanges[p.key] ?? p.valeur}
+                              onBlur={e => {
+                                if (e.target.value !== p.valeur) {
+                                  setPendingChanges(prev => ({ ...prev, [p.key]: e.target.value }))
+                                }
+                                setEditingParam(null)
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                  const target = e.target as HTMLInputElement
+                                  if (target.value !== p.valeur) {
+                                    setPendingChanges(prev => ({ ...prev, [p.key]: target.value }))
+                                  }
+                                  setEditingParam(null)
+                                }
+                              }}
+                              style={{ width: 120, height: 28, border: '1px solid #3B6FD4', borderRadius: 4, padding: '0 8px', fontSize: 12 }}
+                            />
+                          ) : (
+                            <span
+                              onClick={() => setEditingParam(p.key)}
+                              style={{
+                                padding: '4px 8px',
+                                background: pendingChanges[p.key] ? '#FEF3C7' : '#F8FAFC',
+                                borderRadius: 4,
+                                fontSize: 13,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {pendingChanges[p.key] ?? p.valeur}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748B' }}>{p.unit}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748B' }}>{p.description}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 10, background: '#EEF3FC', color: '#3B6FD4' }}>{p.impact}</span>
+                        </td>
+                        <td style={{ padding: '10px 12px', fontSize: 12, color: '#64748B' }}>{p.modifie_le}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
                 <button
-                  onClick={() => addToast('CBS actif — Host: cbs.creditagricole.ma — Ping: 32ms')}
+                  onClick={() => {
+                    setGlobalParams(prev => prev.map(p => ({
+                      ...p,
+                      valeur: pendingChanges[p.key] ?? p.valeur,
+                      modifie_le: pendingChanges[p.key] ? new Date().toLocaleDateString('fr-FR') : p.modifie_le
+                    })))
+                    setPendingChanges({})
+                    addToast('Paramètres globaux enregistrés')
+                  }}
+                  disabled={Object.keys(pendingChanges).length === 0}
                   style={{
+                    marginTop: 16,
                     height: 34,
                     padding: '0 16px',
-                    background: '#1B2E5E',
+                    background: Object.keys(pendingChanges).length > 0 ? '#1B2E5E' : '#94A3B8',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: 6,
                     fontSize: 13,
-                    cursor: 'pointer'
+                    cursor: Object.keys(pendingChanges).length > 0 ? 'pointer' : 'not-allowed'
                   }}
                 >
-                  Tester la connexion
-                </button>
-                <button
-                  onClick={() => addToast('Configuration CBS enregistrée')}
-                  style={{
-                    height: 34,
-                    padding: '0 16px',
-                    background: '#FFFFFF',
-                    color: '#1B2E5E',
-                    border: '1px solid #1B2E5E',
-                    borderRadius: 6,
-                    fontSize: 13,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Enregistrer la configuration
+                  Sauvegarder tous les changements
                 </button>
               </div>
-            </div>
+            )}
           </div>
         )
       
